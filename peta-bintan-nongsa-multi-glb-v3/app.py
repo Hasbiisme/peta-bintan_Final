@@ -5,22 +5,43 @@ from sqlalchemy import text
 from werkzeug.utils import secure_filename
 import requests
 import os
+import shutil
 import time
 import random
 from datetime import datetime
 
 app = Flask(__name__)
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+IS_VERCEL = bool(os.environ.get('VERCEL'))
+
 # Konfigurasi Keamanan dan Database
-app.secret_key = "kunci_rahasia_bintan_123"
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///destinasi_bintan.db'
+app.secret_key = os.environ.get('SECRET_KEY', 'kunci_rahasia_bintan_123')
+
+database_url = os.environ.get('DATABASE_URL')
+if database_url:
+    if database_url.startswith('postgres://'):
+        database_url = database_url.replace('postgres://', 'postgresql://', 1)
+    app.config['SQLALCHEMY_DATABASE_URI'] = database_url
+elif IS_VERCEL:
+    bundled_db = os.path.join(BASE_DIR, 'instance', 'destinasi_bintan.db')
+    tmp_db = '/tmp/destinasi_bintan.db'
+    if not os.path.exists(tmp_db) and os.path.exists(bundled_db):
+        shutil.copyfile(bundled_db, tmp_db)
+    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{tmp_db}'
+else:
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///destinasi_bintan.db'
+
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
+if IS_VERCEL:
+    app.config['UPLOAD_FOLDER'] = '/tmp/uploads'
+else:
+    app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 db = SQLAlchemy(app)
-BESTTIME_API_KEY = "pri_c0ae46eee43449c6b75fb5f818d726f2"
+BESTTIME_API_KEY = os.environ.get('BESTTIME_API_KEY', 'pri_c0ae46eee43449c6b75fb5f818d726f2')
 api_cache = {}
 CACHE_DURATION = 1800 
 
